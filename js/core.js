@@ -4,17 +4,19 @@
 export const TIME_ZONE = 'America/Sao_Paulo';
 
 // O id da categoria também é o id do ícone no sprite SVG do index.html.
+// As palavras-chave (sem acento, minúsculas) alimentam a sugestão pelo nome do gasto;
+// o "começo de palavra" basta, então "farmac" já cobre "farmácia".
 export const CATEGORIES = [
-  { id: 'comida', label: 'Comida' },
-  { id: 'mercado', label: 'Mercado' },
-  { id: 'transporte', label: 'Transporte' },
-  { id: 'casa', label: 'Casa' },
-  { id: 'contas', label: 'Contas' },
-  { id: 'lazer', label: 'Lazer' },
-  { id: 'viagem', label: 'Viagem' },
-  { id: 'saude', label: 'Saúde' },
-  { id: 'compras', label: 'Compras' },
-  { id: 'outros', label: 'Outros' },
+  { id: 'comida', label: 'Comida', keywords: ['ifood', 'restaurante', 'almoco', 'jantar', 'lanche', 'padaria', 'pizza', 'cafe', 'hamburg', 'sorvete', 'acai', 'delivery'] },
+  { id: 'mercado', label: 'Mercado', keywords: ['mercado', 'supermercado', 'feira', 'atacad', 'hortifruti', 'acougue', 'sacolao'] },
+  { id: 'transporte', label: 'Transporte', keywords: ['uber', '99', 'taxi', 'onibus', 'metro', 'trem', 'gasolina', 'combustivel', 'posto', 'estacionamento', 'pedagio', 'bilhete'] },
+  { id: 'casa', label: 'Casa', keywords: ['aluguel', 'condominio', 'iptu', 'moveis', 'reforma', 'faxina', 'limpeza'] },
+  { id: 'contas', label: 'Contas', keywords: ['luz', 'energia', 'agua', 'internet', 'telefone', 'celular', 'gas', 'streaming', 'netflix', 'spotify', 'assinatura', 'fatura', 'boleto'] },
+  { id: 'lazer', label: 'Lazer', keywords: ['cinema', 'show', 'teatro', 'ingresso', 'festa', 'jogo', 'game', 'balada'] },
+  { id: 'viagem', label: 'Viagem', keywords: ['viagem', 'hotel', 'pousada', 'hospedagem', 'airbnb', 'passagem', 'voo', 'aereo'] },
+  { id: 'saude', label: 'Saúde', keywords: ['farmac', 'remedio', 'medic', 'consulta', 'dentista', 'exame', 'hospital', 'terapia', 'academia', 'plano de saude'] },
+  { id: 'compras', label: 'Compras', keywords: ['roupa', 'camis', 'calca', 'sapato', 'tenis', 'presente', 'loja', 'shopping', 'livro', 'eletronico'] },
+  { id: 'outros', label: 'Outros', keywords: [] },
 ];
 
 export const PAYMENT_LABELS = { pix: 'Pix', cartao: 'Cartão', dinheiro: 'Dinheiro' };
@@ -24,6 +26,26 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', cu
 // Valores circulam sempre em centavos inteiros; só viram reais na hora de exibir.
 export function formatCurrency(cents) {
   return currencyFormatter.format(cents / 100);
+}
+
+// "R$ 12,3" (apagou um dígito) vira 123 centavos: a máscara trata o campo como uma fila
+// de dígitos, como nas maquininhas. O limite de 11 dígitos evita números absurdos.
+export function centsFromDigits(text) {
+  return Number(String(text).replace(/\D/g, '').slice(0, 11));
+}
+
+function normalizeText(text) {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ');
+}
+
+export function suggestCategory(description) {
+  const text = ` ${normalizeText(description)}`;
+  const match = CATEGORIES.find(({ keywords }) => keywords.some((keyword) => text.includes(` ${keyword}`)));
+  return match?.id ?? null;
 }
 
 export function getCategory(id) {
