@@ -109,6 +109,7 @@ function renderHome() {
 const FIELD_ERRORS = {
   description: 'Diga o que foi o gasto.',
   amount: 'Informe um valor maior que zero.',
+  date: 'Escolha uma data até hoje.',
 };
 
 // Enquanto a pessoa não escolhe uma categoria na mão, a sugestão pelo nome manda.
@@ -135,6 +136,8 @@ function resetForm() {
   form.reset();
   form.elements.category.value = DEFAULT_CATEGORY;
   form.elements.amount.value = formatCurrency(0);
+  form.elements.date.value = todayISO();
+  form.elements.date.max = todayISO(); // o seletor nativo já bloqueia dias futuros
   categoryChosenByHand = false;
   Object.keys(FIELD_ERRORS).forEach((name) => setFieldError(name, ''));
 }
@@ -164,7 +167,7 @@ function readForm() {
     category: fields.category.value,
     amountCents: centsFromDigits(fields.amount.value),
     payment: fields.payment.value,
-    date: todayISO(),
+    date: fields.date.value,
     fixed: fields.fixed.checked,
     createdAt: Date.now(),
   };
@@ -174,6 +177,8 @@ function validate(expense) {
   const invalid = [];
   if (!expense.description) invalid.push('description');
   if (expense.amountCents <= 0) invalid.push('amount');
+  // A validação repete a regra do max porque digitar a data na mão passa por cima do seletor.
+  if (!expense.date || expense.date > todayISO()) invalid.push('date');
   Object.keys(FIELD_ERRORS).forEach((name) => setFieldError(name, invalid.includes(name) ? FIELD_ERRORS[name] : ''));
   if (invalid.length) form.elements[invalid[0]].focus();
   return invalid.length === 0;

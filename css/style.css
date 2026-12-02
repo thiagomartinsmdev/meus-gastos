@@ -460,6 +460,7 @@ body[data-view='novo'] .fab {
   color: var(--ink);
   font: inherit;
   font-size: 17px; /* 16px ou mais evita o zoom automático do iOS ao focar */
+  appearance: none; /* no iOS o campo de data ignora a altura sem isto */
 }
 
 .text-input::placeholder {
