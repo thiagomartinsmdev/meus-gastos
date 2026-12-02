@@ -31,6 +31,7 @@ function toExpense(month, lastDay) {
   return ({ day, ...expense }, index) => ({
     id: crypto.randomUUID(),
     ...expense,
+    ...(expense.fixed && { fixedDay: day }), // dia real do vencimento, mesmo se a data foi trazida para hoje
     date: `${month}-${String(Math.min(day, lastDay)).padStart(2, '0')}`,
     createdAt: index,
   });
@@ -44,6 +45,6 @@ export function createSampleData(today) {
     ...PREVIOUS_MONTH_EXPENSES.map(toExpense(addMonths(month, -1), 28)),
     ...CURRENT_MONTH_EXPENSES.map(toExpense(month, Number(today.slice(8, 10)))),
   ];
-  // fixedRunMonth = mês atual: os fixos de exemplo deste mês já existem, não precisam ser gerados.
-  return { version: 1, budgetCents: 350000, expenses, fixedRunMonth: month };
+  // fixedRunDate = hoje: os fixos de exemplo deste mês já existem, não precisam ser gerados.
+  return { version: 1, budgetCents: 350000, expenses, fixedRunDate: today };
 }

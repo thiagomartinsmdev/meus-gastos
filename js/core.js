@@ -160,34 +160,40 @@ export function budgetUsage(spentCents, budgetCents) {
 // Cópias de um mesmo gasto fixo compartilham a série; o original usa o próprio id.
 const seriesOf = (expense) => expense.seriesId ?? expense.id;
 
-function sameDayIn(month, isoDate) {
-  const day = Math.min(Number(isoDate.slice(8, 10)), daysInMonth(month));
-  return `${month}-${String(day).padStart(2, '0')}`;
+// O dia de vencimento é o do lançamento original (`fixedDay`), e não o da última cópia:
+// um fixo do dia 31 cai em 28/02, mas volta para 31/03.
+const dueDayOf = (expense) => expense.fixedDay ?? Number(expense.date.slice(8, 10));
+
+function dueDateIn(month, day) {
+  return `${month}-${String(Math.min(day, daysInMonth(month))).padStart(2, '0')}`;
 }
 
-// Para cada mês ainda não processado até o atual, copia os gastos fixos do mês anterior.
-// `fixedRunMonth` guarda o último mês processado: assim, se a pessoa apagar a cópia de
-// um mês, ela não volta na próxima abertura. Para encerrar a série, basta desmarcar
-// "fixo" no lançamento mais recente.
-export function applyFixedExpenses(data, currentMonth, { createId = () => crypto.randomUUID(), now = Date.now() } = {}) {
-  const lastRun = data.fixedRunMonth ?? currentMonth;
+// Lança cada gasto fixo do mês anterior quando o dia dele chega no mês seguinte, nunca antes:
+// o app não guarda gasto com data futura. `fixedRunDate` é o último dia já processado. Só
+// vencimentos depois dele e até hoje são gerados; por isso, se a pessoa apagar uma cópia, ela
+// não volta (e, sem ela, a série termina). Meses sem abrir o app são recuperados em sequência.
+export function applyFixedExpenses(data, today, { createId = () => crypto.randomUUID(), now = Date.now() } = {}) {
+  const lastRun = data.fixedRunDate ?? today;
   const expenses = [...data.expenses];
   let created = 0;
 
-  for (let month = addMonths(lastRun, 1); month <= currentMonth; month = addMonths(month, 1)) {
+  for (let month = monthKeyOf(lastRun); month <= monthKeyOf(today); month = addMonths(month, 1)) {
     const previous = addMonths(month, -1);
     const seriesInMonth = new Set(expenses.filter((e) => monthKeyOf(e.date) === month).map(seriesOf));
     const templates = expenses.filter(
       (e) => e.fixed && monthKeyOf(e.date) === previous && !seriesInMonth.has(seriesOf(e)),
     );
     for (const template of templates) {
-      expenses.push({ ...template, id: createId(), seriesId: seriesOf(template), date: sameDayIn(month, template.date), createdAt: now });
+      const fixedDay = dueDayOf(template);
+      const date = dueDateIn(month, fixedDay);
+      if (date <= lastRun || date > today) continue;
+      expenses.push({ ...template, id: createId(), seriesId: seriesOf(template), fixedDay, date, createdAt: now });
       created += 1;
     }
   }
 
-  const fixedRunMonth = lastRun > currentMonth ? lastRun : currentMonth;
-  return { data: { ...data, expenses, fixedRunMonth }, created };
+  const fixedRunDate = lastRun > today ? lastRun : today;
+  return { data: { ...data, expenses, fixedRunDate }, created };
 }
 
 /* ---------- CSV ---------- */
@@ -229,7 +235,6 @@ export function buildCsv(expenses) {
 /* ---------- Backup ---------- */
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MONTH_KEY = /^\d{4}-\d{2}$/;
 
 function isValidDate(text) {
   return typeof text === 'string' && ISO_DATE.test(text) && toUTCDate(text).toISOString().startsWith(text);
@@ -245,6 +250,9 @@ function expenseProblem(e) {
   if (!isValidDate(e.date)) return 'data inválida';
   if (typeof e.fixed !== 'boolean') return 'campo "fixo" inválido';
   if (e.seriesId !== undefined && typeof e.seriesId !== 'string') return 'série inválida';
+  if (e.fixedDay !== undefined && !(Number.isInteger(e.fixedDay) && e.fixedDay >= 1 && e.fixedDay <= 31)) {
+    return 'dia do gasto fixo inválido';
+  }
   return null;
 }
 
@@ -261,6 +269,7 @@ function cleanExpense(e) {
     createdAt: Number.isFinite(e.createdAt) ? e.createdAt : 0,
   };
   if (e.seriesId) expense.seriesId = e.seriesId;
+  if (e.fixedDay) expense.fixedDay = e.fixedDay;
   return expense;
 }
 
@@ -278,7 +287,7 @@ export function parseBackup(text) {
   if (!Number.isSafeInteger(data.budgetCents) || data.budgetCents < 0) {
     return { error: 'O orçamento do backup é inválido.' };
   }
-  if (data.fixedRunMonth !== undefined && !MONTH_KEY.test(data.fixedRunMonth)) {
+  if (data.fixedRunDate !== undefined && !isValidDate(data.fixedRunDate)) {
     return { error: 'O controle de gastos fixos do backup é inválido.' };
   }
   for (const [index, expense] of data.expenses.entries()) {
@@ -289,6 +298,6 @@ export function parseBackup(text) {
     return { error: 'O backup tem gastos repetidos.' };
   }
   const backup = { version: 1, budgetCents: data.budgetCents, expenses: data.expenses.map(cleanExpense) };
-  if (data.fixedRunMonth) backup.fixedRunMonth = data.fixedRunMonth;
+  if (data.fixedRunDate) backup.fixedRunDate = data.fixedRunDate;
   return { data: backup };
 }

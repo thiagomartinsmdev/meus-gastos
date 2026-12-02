@@ -1,0 +1,11 @@
+{
+  "name": "meus-gastos",
+  "version": "1.0.0",
+  "description": "Controle de gastos pessoais em PWA, com HTML, CSS e JavaScript puro.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

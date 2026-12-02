@@ -302,28 +302,33 @@ function readForm() {
   };
 }
 
-function validate(values, original) {
+function validate(values) {
   const invalid = [];
   if (!values.description) invalid.push('description');
   if (values.amountCents <= 0) invalid.push('amount');
-  // Repete a regra do max porque digitar a data na mão passa por cima do seletor. Um fixo
-  // gerado para o fim do mês pode já estar no futuro; mantê-lo na edição é permitido.
-  const isFuture = values.date > todayISO() && values.date !== original?.date;
-  if (!values.date || isFuture) invalid.push('date');
+  // Repete a regra do max porque digitar a data na mão passa por cima do seletor.
+  if (!values.date || values.date > todayISO()) invalid.push('date');
   Object.keys(FIELD_ERRORS).forEach((name) => setFieldError(form, name, invalid.includes(name) ? FIELD_ERRORS[name] : ''));
   if (invalid.length) form.elements[invalid[0]].focus();
   return invalid.length === 0;
+}
+
+// Na edição, id, data de criação e série do fixo são preservados. Se a data mudou,
+// o novo dia passa a ser o vencimento dos próximos meses.
+function editedExpense(original, values) {
+  const expense = { ...original, ...values };
+  if (values.date !== original.date) delete expense.fixedDay;
+  return expense;
 }
 
 async function handleFormSubmit(event) {
   event.preventDefault();
   const original = state.editingId ? findExpense(state.editingId) : null;
   const values = readForm();
-  if (!validate(values, original)) return;
+  if (!validate(values)) return;
 
-  // Na edição, id, data de criação e série do fixo são preservados.
   const expenses = original
-    ? state.data.expenses.map((expense) => (expense.id === original.id ? { ...original, ...values } : expense))
+    ? state.data.expenses.map((expense) => (expense.id === original.id ? editedExpense(original, values) : expense))
     : [...state.data.expenses, { id: crypto.randomUUID(), ...values, createdAt: Date.now() }];
 
   if (await commit({ ...state.data, expenses })) {
@@ -406,7 +411,7 @@ async function importBackup(file) {
   });
   if (!confirmed) return;
   // Um backup antigo pode estar meses atrás: os fixos que faltam são gerados já na importação.
-  const { data: updated } = applyFixedExpenses(data, monthKeyOf(todayISO()));
+  const { data: updated } = applyFixedExpenses(data, todayISO());
   if (await commit(updated)) {
     renderProfile();
     showToast('Backup importado');
@@ -420,7 +425,7 @@ async function resetData() {
     confirmLabel: 'Apagar tudo',
   });
   if (!confirmed) return;
-  const data = { version: 1, budgetCents: state.data.budgetCents, expenses: [], fixedRunMonth: monthKeyOf(todayISO()) };
+  const data = { version: 1, budgetCents: state.data.budgetCents, expenses: [], fixedRunDate: todayISO() };
   if (await commit(data)) {
     state.category = 'todos';
     state.onlyFixed = false;
@@ -560,15 +565,15 @@ async function handleBackupFile({ target }) {
 
 async function init() {
   const loaded = await loadData(state.today);
-  const { data, created } = applyFixedExpenses(loaded, monthKeyOf(state.today));
+  const { data, created } = applyFixedExpenses(loaded, state.today);
   state.data = data;
-  if (data.fixedRunMonth !== loaded.fixedRunMonth) await saveData(data);
+  if (data.fixedRunDate !== loaded.fixedRunDate) await saveData(data);
 
   renderCategoryGrid();
   resetForm();
   renderHome();
   route();
-  if (created) showToast(`${plural(created, 'gasto fixo lançado', 'gastos fixos lançados')} neste mês`);
+  if (created) showToast(plural(created, 'gasto fixo lançado', 'gastos fixos lançados'));
 
   document.addEventListener('click', handleClick);
   document.addEventListener('keydown', handleKeydown);
