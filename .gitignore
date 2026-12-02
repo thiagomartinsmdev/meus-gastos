@@ -1,0 +1,12 @@
+# Sistema operacional
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/
+.claude/
+
+# Dependências e logs (o projeto não usa build, mas por precaução)
+node_modules/
+*.log
