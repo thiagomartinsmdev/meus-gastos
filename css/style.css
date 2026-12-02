@@ -412,6 +412,149 @@ button {
   transform: translate(-50%, 0);
 }
 
+/* ---------- Histórico ---------- */
+.segmented.segmented--tabs {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 16px;
+}
+
+.segment-button {
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  font-size: 15px;
+  font-weight: 700;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.segment-button[aria-current='page'] {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+.month-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.month-label {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.total-card {
+  margin-bottom: 16px;
+  padding: 20px 22px;
+}
+
+.total-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.total-value {
+  margin: 4px 0 8px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.variation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.variation .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Gastar mais que no mês anterior é o sinal de alerta; gastar menos, o positivo. */
+.variation--up {
+  color: var(--danger);
+}
+
+.variation--down {
+  color: var(--green);
+}
+
+.breakdown {
+  margin: 0;
+  padding: 6px 16px;
+  list-style: none;
+}
+
+.breakdown-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.breakdown-item + .breakdown-item {
+  border-top: 1px solid var(--line);
+}
+
+.breakdown-info {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.breakdown-row,
+.bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.breakdown-name {
+  font-weight: 700;
+}
+
+.bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--coral);
+}
+
+.breakdown-share {
+  min-width: 38px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- Formulário de gasto ---------- */
 /* Na tela do formulário o menu e o botão + somem para dar espaço ao teclado. */
 body[data-view='novo'] .bottom-nav,

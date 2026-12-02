@@ -2,6 +2,7 @@ import { loadData, saveData } from './storage.js';
 import {
   CATEGORIES,
   PAYMENT_LABELS,
+  addMonths,
   budgetUsage,
   centsFromDigits,
   expensesInMonth,
@@ -11,10 +12,13 @@ import {
   monthKeyOf,
   monthName,
   monthPeriodLabel,
+  monthVariation,
+  monthYearLabel,
   sortByMostRecent,
   suggestCategory,
   sumCents,
   todayISO,
+  totalsByCategory,
 } from './core.js';
 
 const DEFAULT_CATEGORY = 'outros';
@@ -24,6 +28,7 @@ const state = {
   today: todayISO(),
   category: 'todos',
   onlyFixed: false,
+  historyMonth: monthKeyOf(todayISO()),
 };
 
 const byId = (id) => document.getElementById(id);
@@ -84,14 +89,18 @@ function expenseItem(expense) {
     </li>`;
 }
 
+function renderExpenseList(list, expenses) {
+  list.innerHTML = expenses.length
+    ? sortByMostRecent(expenses).map(expenseItem).join('')
+    : '<li class="empty-state">Nenhum gasto por aqui.</li>';
+}
+
 function renderRecent(expenses) {
   const visible = expenses.filter(
     (expense) =>
       (state.category === 'todos' || expense.category === state.category) && (!state.onlyFixed || expense.fixed),
   );
-  byId('recent-list').innerHTML = visible.length
-    ? sortByMostRecent(visible).map(expenseItem).join('')
-    : '<li class="empty-state">Nenhum gasto por aqui.</li>';
+  renderExpenseList(byId('recent-list'), visible);
 }
 
 function renderHome() {
@@ -102,6 +111,75 @@ function renderHome() {
   renderChips(expenses);
   renderRecent(expenses);
   byId('shortcut-fixed').setAttribute('aria-pressed', state.onlyFixed);
+}
+
+/* ---------- Histórico ---------- */
+
+function renderVariation(currentCents, previousCents, previousMonth) {
+  const variation = monthVariation(currentCents, previousCents);
+  const element = byId('history-variation');
+  const previousName = monthName(previousMonth);
+  element.className = 'variation';
+
+  if (variation === null) {
+    element.textContent = `Sem gastos em ${previousName} para comparar`;
+  } else if (variation === 0) {
+    element.textContent = `Igual a ${previousName}`;
+  } else {
+    const isUp = variation > 0;
+    element.classList.add(isUp ? 'variation--up' : 'variation--down');
+    element.innerHTML = `${icon(isUp ? 'arrow-up' : 'arrow-down')}
+      ${Math.abs(variation)}% ${isUp ? 'a mais' : 'a menos'} que em ${previousName}`;
+  }
+}
+
+function breakdownItem({ category: id, totalCents, share }) {
+  const category = getCategory(id);
+  return `
+    <li class="breakdown-item">
+      <span class="expense-icon">${icon(category.id)}</span>
+      <div class="breakdown-info">
+        <div class="breakdown-row">
+          <span class="breakdown-name">${category.label}</span>
+          <span class="expense-amount">${formatCurrency(totalCents)}</span>
+        </div>
+        <div class="bar-row">
+          <div class="bar" aria-hidden="true"><div class="bar-fill" style="width: ${share}%"></div></div>
+          <span class="breakdown-share">${share}%</span>
+        </div>
+      </div>
+    </li>`;
+}
+
+function renderBreakdown(expenses) {
+  const totals = totalsByCategory(expenses);
+  byId('category-breakdown').innerHTML = totals.length
+    ? totals.map(breakdownItem).join('')
+    : '<li class="empty-state">Nenhum gasto neste mês.</li>';
+}
+
+function renderHistory(mode) {
+  const month = state.historyMonth;
+  const previousMonth = addMonths(month, -1);
+  const expenses = expensesInMonth(state.data.expenses, month);
+  const total = sumCents(expenses);
+  const byCategory = mode === 'relatorios';
+
+  byId('history-month').textContent = monthYearLabel(month);
+  // Não há gasto no futuro, então não faz sentido avançar além do mês atual.
+  byId('next-month').disabled = month >= monthKeyOf(todayISO());
+  byId('history-total').textContent = formatCurrency(total);
+  renderVariation(total, sumCents(expensesInMonth(state.data.expenses, previousMonth)), previousMonth);
+
+  byId('history-list').hidden = byCategory;
+  byId('category-breakdown').hidden = !byCategory;
+  if (byCategory) renderBreakdown(expenses);
+  else renderExpenseList(byId('history-list'), expenses);
+}
+
+function changeHistoryMonth(count) {
+  state.historyMonth = addMonths(state.historyMonth, count);
+  renderHistory(document.body.dataset.view);
 }
 
 /* ---------- Novo gasto ---------- */
@@ -206,25 +284,29 @@ async function handleFormSubmit(event) {
 /* ---------- Navegação ---------- */
 
 // As telas vivem no hash da URL (#novo, #perfil...): assim o botão voltar do celular funciona.
-const VIEWS = [...document.querySelectorAll('.view')].map((section) => section.dataset.view);
+// Lançamentos e Relatórios são dois modos da mesma seção de histórico.
+const SECTION_OF_VIEW = { inicio: 'inicio', lancamentos: 'historico', relatorios: 'historico', perfil: 'perfil', novo: 'novo' };
 let formOpenedInApp = false;
 
 function showView(view) {
+  const sectionName = SECTION_OF_VIEW[view];
   document.body.dataset.view = view;
   document.querySelectorAll('.view').forEach((section) => {
-    section.hidden = section.dataset.view !== view;
+    section.hidden = section.dataset.view !== sectionName;
   });
-  document.querySelectorAll('.nav-item').forEach((button) => {
+  // Marca tanto o item do menu quanto o botão do segmentado que levam a esta tela.
+  document.querySelectorAll('[data-nav]').forEach((button) => {
     if (button.dataset.nav === view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
+  if (sectionName === 'historico') renderHistory(view);
   window.scrollTo(0, 0);
   if (view === 'novo') form.elements.description.focus();
 }
 
 function route() {
   const view = location.hash.slice(1);
-  showView(VIEWS.includes(view) ? view : 'inicio');
+  showView(view in SECTION_OF_VIEW ? view : 'inicio');
 }
 
 function openForm() {
@@ -257,6 +339,8 @@ const ACTIONS = {
     state.onlyFixed = !state.onlyFixed;
     renderHome();
   },
+  'previous-month': () => changeHistoryMonth(-1),
+  'next-month': () => changeHistoryMonth(1),
   'open-form': openForm,
   'close-form': closeForm,
   notifications: () => showToast('Nenhuma notificação por enquanto'),
