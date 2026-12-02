@@ -24,6 +24,8 @@
     <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
     <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></symbol>
     <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13"/><path d="M9 7V4h6v3"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
@@ -85,7 +87,7 @@
           <span class="shortcut-bubble"><svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg></span>
           Metas
         </button>
-        <button type="button" class="shortcut" data-action="soon">
+        <button type="button" class="shortcut" data-action="export-csv" aria-label="Exportar gastos do mês em CSV">
           <span class="shortcut-bubble"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></span>
           Exportar
         </button>
@@ -128,7 +130,33 @@
 
     <section class="view" data-view="perfil" aria-labelledby="perfil-title" hidden>
       <header class="page-header"><h1 id="perfil-title" class="page-title">Perfil</h1></header>
-      <p class="empty-state">Em breve.</p>
+
+      <form id="budget-form" class="card budget-card" novalidate>
+        <label for="budget" class="field-label">Orçamento mensal</label>
+        <input id="budget" name="budget" class="text-input text-input--money" type="text" inputmode="numeric"
+               autocomplete="off" aria-describedby="budget-hint budget-error">
+        <p id="budget-hint" class="field-hint">Vale para todos os meses.</p>
+        <p id="budget-error" class="field-error" hidden></p>
+        <button type="submit" class="primary-button">Salvar orçamento</button>
+      </form>
+
+      <h2 class="section-title">Seus dados</h2>
+      <p class="section-hint">Os dados ficam só neste aparelho. Exporte um backup de vez em quando.</p>
+      <div class="card action-list">
+        <button type="button" class="action-row" data-action="export-backup">
+          <span class="expense-icon"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></span>
+          Exportar backup (JSON)
+        </button>
+        <button type="button" class="action-row" data-action="import-backup">
+          <span class="expense-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg></span>
+          Importar backup (JSON)
+        </button>
+        <button type="button" class="action-row action-row--danger" data-action="reset-data">
+          <span class="expense-icon"><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg></span>
+          Começar do zero (apagar dados de exemplo)
+        </button>
+      </div>
+      <input id="backup-file" type="file" accept="application/json,.json" hidden>
     </section>
 
     <section class="view" data-view="novo" aria-labelledby="novo-title" hidden>
@@ -137,6 +165,10 @@
           <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
         </button>
         <h1 id="novo-title" class="page-title">Novo gasto</h1>
+        <button type="button" id="delete-expense" class="icon-button icon-button--danger" data-action="delete-expense"
+                aria-label="Excluir gasto" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+        </button>
       </header>
 
       <form id="expense-form" class="expense-form" novalidate>
@@ -182,7 +214,7 @@
           <input type="checkbox" name="fixed" class="switch" role="switch">
         </label>
 
-        <button type="submit" class="primary-button">Salvar gasto</button>
+        <button type="submit" id="save-expense" class="primary-button">Salvar gasto</button>
       </form>
     </section>
 
@@ -209,5 +241,17 @@
   </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Confirmação de ações destrutivas. O <dialog> nativo já prende o foco e fecha com Esc. -->
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+      <h2 id="confirm-title" class="dialog-title"></h2>
+      <p id="confirm-text" class="dialog-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="secondary-button">Cancelar</button>
+        <button type="submit" value="confirm" id="confirm-button" class="danger-button"></button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
