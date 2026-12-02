@@ -154,3 +154,141 @@ export function budgetUsage(spentCents, budgetCents) {
   const ratio = budgetCents > 0 ? spentCents / budgetCents : Number(spentCents > 0);
   return { percent: Math.round(ratio * 100), availableCents: budgetCents - spentCents };
 }
+
+/* ---------- Gastos fixos ---------- */
+
+// Cópias de um mesmo gasto fixo compartilham a série; o original usa o próprio id.
+const seriesOf = (expense) => expense.seriesId ?? expense.id;
+
+function sameDayIn(month, isoDate) {
+  const day = Math.min(Number(isoDate.slice(8, 10)), daysInMonth(month));
+  return `${month}-${String(day).padStart(2, '0')}`;
+}
+
+// Para cada mês ainda não processado até o atual, copia os gastos fixos do mês anterior.
+// `fixedRunMonth` guarda o último mês processado: assim, se a pessoa apagar a cópia de
+// um mês, ela não volta na próxima abertura. Para encerrar a série, basta desmarcar
+// "fixo" no lançamento mais recente.
+export function applyFixedExpenses(data, currentMonth, { createId = () => crypto.randomUUID(), now = Date.now() } = {}) {
+  const lastRun = data.fixedRunMonth ?? currentMonth;
+  const expenses = [...data.expenses];
+  let created = 0;
+
+  for (let month = addMonths(lastRun, 1); month <= currentMonth; month = addMonths(month, 1)) {
+    const previous = addMonths(month, -1);
+    const seriesInMonth = new Set(expenses.filter((e) => monthKeyOf(e.date) === month).map(seriesOf));
+    const templates = expenses.filter(
+      (e) => e.fixed && monthKeyOf(e.date) === previous && !seriesInMonth.has(seriesOf(e)),
+    );
+    for (const template of templates) {
+      expenses.push({ ...template, id: createId(), seriesId: seriesOf(template), date: sameDayIn(month, template.date), createdAt: now });
+      created += 1;
+    }
+  }
+
+  const fixedRunMonth = lastRun > currentMonth ? lastRun : currentMonth;
+  return { data: { ...data, expenses, fixedRunMonth }, created };
+}
+
+/* ---------- CSV ---------- */
+
+const CSV_HEADER = ['Data', 'Descrição', 'Categoria', 'Pagamento', 'Fixo', 'Valor (R$)'];
+
+function csvField(value) {
+  let text = String(value);
+  // Um texto começando com = + - @ vira fórmula no Excel; o apóstrofo impede isso.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[;"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+export function formatDateBR(isoDate) {
+  const [year, month, day] = isoDate.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+// Valor sem "R$" e sem separador de milhar, para a planilha reconhecer como número.
+export function centsToDecimal(cents) {
+  return `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, '0')}`;
+}
+
+// Ponto e vírgula e BOM: é o que o Excel em português abre direto, com acentos certos.
+export function buildCsv(expenses) {
+  const rows = sortByMostRecent(expenses)
+    .reverse()
+    .map((e) => [
+      formatDateBR(e.date),
+      e.description,
+      getCategory(e.category).label,
+      PAYMENT_LABELS[e.payment],
+      e.fixed ? 'Sim' : 'Não',
+      centsToDecimal(e.amountCents),
+    ]);
+  return `﻿${[CSV_HEADER, ...rows].map((row) => row.map(csvField).join(';')).join('\r\n')}`;
+}
+
+/* ---------- Backup ---------- */
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_KEY = /^\d{4}-\d{2}$/;
+
+function isValidDate(text) {
+  return typeof text === 'string' && ISO_DATE.test(text) && toUTCDate(text).toISOString().startsWith(text);
+}
+
+function expenseProblem(e) {
+  if (!e || typeof e !== 'object') return 'formato inválido';
+  if (typeof e.id !== 'string' || !e.id) return 'sem identificador';
+  if (typeof e.description !== 'string' || !e.description.trim()) return 'descrição vazia';
+  if (!CATEGORIES.some(({ id }) => id === e.category)) return 'categoria desconhecida';
+  if (!Number.isSafeInteger(e.amountCents) || e.amountCents <= 0) return 'valor inválido';
+  if (!Object.hasOwn(PAYMENT_LABELS, e.payment)) return 'forma de pagamento desconhecida';
+  if (!isValidDate(e.date)) return 'data inválida';
+  if (typeof e.fixed !== 'boolean') return 'campo "fixo" inválido';
+  if (e.seriesId !== undefined && typeof e.seriesId !== 'string') return 'série inválida';
+  return null;
+}
+
+// Copia só os campos conhecidos: o que mais vier no arquivo é descartado.
+function cleanExpense(e) {
+  const expense = {
+    id: e.id,
+    description: e.description.trim(),
+    category: e.category,
+    amountCents: e.amountCents,
+    payment: e.payment,
+    date: e.date,
+    fixed: e.fixed,
+    createdAt: Number.isFinite(e.createdAt) ? e.createdAt : 0,
+  };
+  if (e.seriesId) expense.seriesId = e.seriesId;
+  return expense;
+}
+
+// Valida o arquivo inteiro antes de qualquer gravação: ou tudo é válido, ou nada é importado.
+export function parseBackup(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: 'O arquivo não é um JSON válido.' };
+  }
+  if (!data || typeof data !== 'object' || data.version !== 1 || !Array.isArray(data.expenses)) {
+    return { error: 'Este arquivo não é um backup do Meus Gastos.' };
+  }
+  if (!Number.isSafeInteger(data.budgetCents) || data.budgetCents < 0) {
+    return { error: 'O orçamento do backup é inválido.' };
+  }
+  if (data.fixedRunMonth !== undefined && !MONTH_KEY.test(data.fixedRunMonth)) {
+    return { error: 'O controle de gastos fixos do backup é inválido.' };
+  }
+  for (const [index, expense] of data.expenses.entries()) {
+    const problem = expenseProblem(expense);
+    if (problem) return { error: `Gasto ${index + 1} do arquivo: ${problem}.` };
+  }
+  if (new Set(data.expenses.map(({ id }) => id)).size !== data.expenses.length) {
+    return { error: 'O backup tem gastos repetidos.' };
+  }
+  const backup = { version: 1, budgetCents: data.budgetCents, expenses: data.expenses.map(cleanExpense) };
+  if (data.fixedRunMonth) backup.fixedRunMonth = data.fixedRunMonth;
+  return { data: backup };
+}
