@@ -74,6 +74,12 @@ function toUTCDate(isoDate) {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
+export function addMonths(monthKey, count) {
+  const date = toUTCDate(monthKey);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  return date.toISOString().slice(0, 7);
+}
+
 export function addDays(isoDate, days) {
   const date = toUTCDate(isoDate);
   date.setUTCDate(date.getUTCDate() + days);
@@ -81,10 +87,16 @@ export function addDays(isoDate, days) {
 }
 
 const monthNameFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' });
+const monthYearFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonthFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
 
 export function monthName(monthKey) {
   return monthNameFormatter.format(toUTCDate(monthKey));
+}
+
+export function monthYearLabel(monthKey) {
+  const label = monthYearFormatter.format(toUTCDate(monthKey));
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export function daysInMonth(monthKey) {
@@ -110,6 +122,28 @@ export function expensesInMonth(expenses, monthKey) {
 
 export function sumCents(expenses) {
   return expenses.reduce((total, expense) => total + expense.amountCents, 0);
+}
+
+// Soma por categoria, da maior para a menor; `share` é o percentual do total do mês.
+export function totalsByCategory(expenses) {
+  const monthTotal = sumCents(expenses);
+  const totals = new Map();
+  for (const { category, amountCents } of expenses) {
+    totals.set(category, (totals.get(category) ?? 0) + amountCents);
+  }
+  return [...totals]
+    .map(([category, totalCents]) => ({
+      category,
+      totalCents,
+      share: monthTotal > 0 ? Math.round((totalCents / monthTotal) * 100) : 0,
+    }))
+    .sort((a, b) => b.totalCents - a.totalCents);
+}
+
+// Sem gasto no mês anterior não existe base de comparação: devolve null em vez de "infinito %".
+export function monthVariation(currentCents, previousCents) {
+  if (previousCents === 0) return null;
+  return Math.round(((currentCents - previousCents) / previousCents) * 100);
 }
 
 export function sortByMostRecent(expenses) {

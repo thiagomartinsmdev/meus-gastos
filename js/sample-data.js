@@ -1,7 +1,20 @@
-import { monthKeyOf } from './core.js';
+import { addMonths, monthKeyOf } from './core.js';
 
 // Dados fictícios mostrados só na primeira abertura, para o app não começar vazio.
-const SAMPLE_EXPENSES = [
+// O mês anterior existe para o histórico ter com o que comparar.
+const PREVIOUS_MONTH_EXPENSES = [
+  { day: 1, description: 'Aluguel', category: 'casa', amountCents: 120000, payment: 'pix', fixed: true },
+  { day: 1, description: 'Internet', category: 'contas', amountCents: 9990, payment: 'cartao', fixed: true },
+  { day: 5, description: 'Supermercado', category: 'mercado', amountCents: 41230, payment: 'cartao', fixed: false },
+  { day: 8, description: 'Gasolina', category: 'transporte', amountCents: 22000, payment: 'cartao', fixed: false },
+  { day: 10, description: 'Streaming', category: 'contas', amountCents: 3990, payment: 'cartao', fixed: true },
+  { day: 14, description: 'Jantar com amigos', category: 'comida', amountCents: 15600, payment: 'pix', fixed: false },
+  { day: 20, description: 'Show', category: 'lazer', amountCents: 18000, payment: 'cartao', fixed: false },
+  { day: 23, description: 'Consulta', category: 'saude', amountCents: 25000, payment: 'pix', fixed: false },
+  { day: 27, description: 'Presente', category: 'compras', amountCents: 12990, payment: 'cartao', fixed: false },
+];
+
+const CURRENT_MONTH_EXPENSES = [
   { day: 1, description: 'Aluguel', category: 'casa', amountCents: 120000, payment: 'pix', fixed: true },
   { day: 1, description: 'Internet', category: 'contas', amountCents: 9990, payment: 'cartao', fixed: true },
   { day: 3, description: 'Mercado do bairro', category: 'mercado', amountCents: 28745, payment: 'cartao', fixed: false },
@@ -14,16 +27,22 @@ const SAMPLE_EXPENSES = [
   { day: 12, description: 'Camiseta', category: 'compras', amountCents: 7990, payment: 'cartao', fixed: false },
 ];
 
-// Os exemplos caem no mês atual; dias que ainda não chegaram são trazidos para hoje,
+function toExpense(month, lastDay) {
+  return ({ day, ...expense }, index) => ({
+    id: crypto.randomUUID(),
+    ...expense,
+    date: `${month}-${String(Math.min(day, lastDay)).padStart(2, '0')}`,
+    createdAt: index,
+  });
+}
+
+// No mês atual, dias que ainda não chegaram são trazidos para hoje,
 // para não aparecer gasto com data no futuro.
 export function createSampleData(today) {
   const month = monthKeyOf(today);
-  const todayDay = Number(today.slice(8, 10));
-  const expenses = SAMPLE_EXPENSES.map(({ day, ...expense }, index) => ({
-    id: crypto.randomUUID(),
-    ...expense,
-    date: `${month}-${String(Math.min(day, todayDay)).padStart(2, '0')}`,
-    createdAt: index,
-  }));
+  const expenses = [
+    ...PREVIOUS_MONTH_EXPENSES.map(toExpense(addMonths(month, -1), 28)),
+    ...CURRENT_MONTH_EXPENSES.map(toExpense(month, Number(today.slice(8, 10)))),
+  ];
   return { version: 1, budgetCents: 350000, expenses };
 }
