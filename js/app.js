@@ -1,8 +1,9 @@
-import { loadData } from './storage.js';
+import { loadData, saveData } from './storage.js';
 import {
   CATEGORIES,
   PAYMENT_LABELS,
   budgetUsage,
+  centsFromDigits,
   expensesInMonth,
   formatCurrency,
   formatShortDate,
@@ -11,9 +12,12 @@ import {
   monthName,
   monthPeriodLabel,
   sortByMostRecent,
+  suggestCategory,
   sumCents,
   todayISO,
 } from './core.js';
+
+const DEFAULT_CATEGORY = 'outros';
 
 const state = {
   data: null,
@@ -23,6 +27,7 @@ const state = {
 };
 
 const byId = (id) => document.getElementById(id);
+const form = byId('expense-form');
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -34,6 +39,8 @@ function escapeHtml(text) {
 function icon(name) {
   return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 }
+
+/* ---------- Início ---------- */
 
 function renderSummary(month, expenses) {
   const spent = sumCents(expenses);
@@ -88,6 +95,7 @@ function renderRecent(expenses) {
 }
 
 function renderHome() {
+  state.today = todayISO(); // o app pode ficar aberto de um dia para o outro
   const month = monthKeyOf(state.today);
   const expenses = expensesInMonth(state.data.expenses, month);
   renderSummary(month, expenses);
@@ -96,16 +104,139 @@ function renderHome() {
   byId('shortcut-fixed').setAttribute('aria-pressed', state.onlyFixed);
 }
 
+/* ---------- Novo gasto ---------- */
+
+const FIELD_ERRORS = {
+  description: 'Diga o que foi o gasto.',
+  amount: 'Informe um valor maior que zero.',
+};
+
+// Enquanto a pessoa não escolhe uma categoria na mão, a sugestão pelo nome manda.
+let categoryChosenByHand = false;
+
+function renderCategoryGrid() {
+  byId('category-grid').innerHTML = CATEGORIES.map(
+    ({ id, label }) => `
+      <label class="category-option">
+        <input type="radio" name="category" value="${id}" class="hidden-input">
+        <span class="category-bubble">${icon(id)}</span>${label}
+      </label>`,
+  ).join('');
+}
+
+function setFieldError(name, message) {
+  const error = byId(`${name}-error`);
+  error.textContent = message;
+  error.hidden = !message;
+  form.elements[name].setAttribute('aria-invalid', String(Boolean(message)));
+}
+
+function resetForm() {
+  form.reset();
+  form.elements.category.value = DEFAULT_CATEGORY;
+  form.elements.amount.value = formatCurrency(0);
+  categoryChosenByHand = false;
+  Object.keys(FIELD_ERRORS).forEach((name) => setFieldError(name, ''));
+}
+
+function applySuggestedCategory(description) {
+  if (categoryChosenByHand) return;
+  form.elements.category.value = suggestCategory(description) ?? DEFAULT_CATEGORY;
+}
+
+function maskAmount(input) {
+  input.value = formatCurrency(centsFromDigits(input.value));
+  input.setSelectionRange(input.value.length, input.value.length); // cursor sempre no fim, como em maquininha
+}
+
+function handleFormInput({ target }) {
+  if (target.name in FIELD_ERRORS) setFieldError(target.name, '');
+  if (target.name === 'description') applySuggestedCategory(target.value);
+  if (target.name === 'amount') maskAmount(target);
+  if (target.name === 'category') categoryChosenByHand = true;
+}
+
+function readForm() {
+  const fields = form.elements;
+  return {
+    id: crypto.randomUUID(),
+    description: fields.description.value.trim(),
+    category: fields.category.value,
+    amountCents: centsFromDigits(fields.amount.value),
+    payment: fields.payment.value,
+    date: todayISO(),
+    fixed: fields.fixed.checked,
+    createdAt: Date.now(),
+  };
+}
+
+function validate(expense) {
+  const invalid = [];
+  if (!expense.description) invalid.push('description');
+  if (expense.amountCents <= 0) invalid.push('amount');
+  Object.keys(FIELD_ERRORS).forEach((name) => setFieldError(name, invalid.includes(name) ? FIELD_ERRORS[name] : ''));
+  if (invalid.length) form.elements[invalid[0]].focus();
+  return invalid.length === 0;
+}
+
+async function handleFormSubmit(event) {
+  event.preventDefault();
+  const expense = readForm();
+  if (!validate(expense)) return;
+
+  // Só troca o estado depois que o storage confirmar, para a tela nunca mostrar algo que não foi salvo.
+  const data = { ...state.data, expenses: [...state.data.expenses, expense] };
+  try {
+    await saveData(data);
+  } catch {
+    showToast('Não foi possível salvar. Tente de novo.');
+    return;
+  }
+  state.data = data;
+  renderHome();
+  closeForm();
+  showToast('Gasto salvo');
+}
+
+/* ---------- Navegação ---------- */
+
+// As telas vivem no hash da URL (#novo, #perfil...): assim o botão voltar do celular funciona.
+const VIEWS = [...document.querySelectorAll('.view')].map((section) => section.dataset.view);
+let formOpenedInApp = false;
+
 function showView(view) {
+  document.body.dataset.view = view;
   document.querySelectorAll('.view').forEach((section) => {
     section.hidden = section.dataset.view !== view;
   });
   document.querySelectorAll('.nav-item').forEach((button) => {
-    if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+    if (button.dataset.nav === view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
   window.scrollTo(0, 0);
+  if (view === 'novo') form.elements.description.focus();
 }
+
+function route() {
+  const view = location.hash.slice(1);
+  showView(VIEWS.includes(view) ? view : 'inicio');
+}
+
+function openForm() {
+  resetForm();
+  formOpenedInApp = true;
+  location.hash = 'novo';
+}
+
+// Volta no histórico quando o formulário foi aberto pelo app; se a pessoa chegou direto
+// em #novo, voltar a levaria para fora do app, então troca a URL sem criar entrada.
+function closeForm() {
+  if (formOpenedInApp) history.back();
+  else location.replace('#inicio');
+  formOpenedInApp = false;
+}
+
+/* ---------- Avisos e eventos ---------- */
 
 let toastTimer;
 function showToast(message) {
@@ -121,16 +252,18 @@ const ACTIONS = {
     state.onlyFixed = !state.onlyFixed;
     renderHome();
   },
+  'open-form': openForm,
+  'close-form': closeForm,
   notifications: () => showToast('Nenhuma notificação por enquanto'),
   soon: () => showToast('Em breve'),
 };
 
 // Um único ouvinte de clique para a página toda: os elementos dizem o que fazem via data-*.
 function handleClick(event) {
-  const target = event.target.closest('[data-view], [data-category], [data-action]');
+  const target = event.target.closest('[data-nav], [data-category], [data-action]');
   if (!target) return;
-  if (target.dataset.view) {
-    showView(target.dataset.view);
+  if (target.dataset.nav) {
+    location.hash = target.dataset.nav;
   } else if (target.dataset.category) {
     state.category = target.dataset.category;
     renderHome();
@@ -139,10 +272,21 @@ function handleClick(event) {
   }
 }
 
+function handleKeydown(event) {
+  if (event.key === 'Escape' && document.body.dataset.view === 'novo') closeForm();
+}
+
 async function init() {
   state.data = await loadData(state.today);
+  renderCategoryGrid();
+  resetForm();
   renderHome();
+  route();
   document.addEventListener('click', handleClick);
+  document.addEventListener('keydown', handleKeydown);
+  window.addEventListener('hashchange', route);
+  form.addEventListener('input', handleFormInput);
+  form.addEventListener('submit', handleFormSubmit);
 }
 
 init();

@@ -9,6 +9,7 @@
   --coral: #E4572E;
   --green: #0E7C66;
   --line: #E7E5DF;
+  --danger: #B23A1A;         /* coral escurecido: o coral puro não chega a 4,5:1 em texto */
 
   --radius-card: 24px;
   --radius-big: 28px;
@@ -409,6 +410,238 @@ button {
 .toast.is-visible {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* ---------- Formulário de gasto ---------- */
+/* Na tela do formulário o menu e o botão + somem para dar espaço ao teclado. */
+body[data-view='novo'] .bottom-nav,
+body[data-view='novo'] .fab {
+  display: none;
+}
+
+.page-header--start {
+  justify-content: flex-start;
+}
+
+.expense-form {
+  display: grid;
+  gap: 20px;
+}
+
+.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.field-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.text-input {
+  width: 100%;
+  height: 56px;
+  padding: 0 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px; /* 16px ou mais evita o zoom automático do iOS ao focar */
+}
+
+.text-input::placeholder {
+  color: var(--muted);
+}
+
+[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* Radios e checkbox ficam acessíveis ao teclado e leitor de tela, mas o visual é do span ao lado. */
+.hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px 4px;
+  padding: 16px 8px;
+}
+
+.category-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.category-bubble {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--bg);
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.hidden-input:checked + .category-bubble {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+.amount-card {
+  padding: 18px 20px;
+}
+
+.amount-card:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* O contorno de foco fica no cartão (acima) para não cobrir o rótulo. */
+.amount-input:focus-visible {
+  outline: none;
+}
+
+.amount-card .field-label {
+  margin-bottom: 0;
+  color: var(--muted);
+}
+
+.amount-input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+}
+
+.segment {
+  position: relative;
+  cursor: pointer;
+}
+
+.segment span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  font-size: 15px;
+  font-weight: 700;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.hidden-input:checked + span {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+.hidden-input:focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+  padding: 14px 20px;
+  cursor: pointer;
+}
+
+.switch-title {
+  display: block;
+  font-weight: 700;
+}
+
+.switch-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform 0.2s;
+}
+
+.switch:checked {
+  background: var(--green);
+}
+
+.switch:checked::before {
+  transform: translateX(20px);
+}
+
+.primary-button {
+  min-height: 56px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 17px;
+  font-weight: 800;
 }
 
 @media (prefers-reduced-motion: reduce) {
