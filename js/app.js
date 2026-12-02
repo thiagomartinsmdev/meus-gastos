@@ -563,6 +563,13 @@ async function handleBackupFile({ target }) {
   if (file) await importBackup(file);
 }
 
+// Caminho relativo: o escopo do service worker acompanha a pasta onde o app está publicado.
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => showToast('Modo offline indisponível neste navegador'));
+  }
+}
+
 async function init() {
   const loaded = await loadData(state.today);
   const { data, created } = applyFixedExpenses(loaded, state.today);
@@ -583,6 +590,7 @@ async function init() {
   budgetForm.addEventListener('input', handleBudgetInput);
   budgetForm.addEventListener('submit', handleBudgetSubmit);
   byId('backup-file').addEventListener('change', handleBackupFile);
+  registerServiceWorker();
 }
 
 init();

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Versão "maskable": fundo até a borda e desenho dentro da zona segura (80%), para o Android recortar à vontade. -->
+  <rect width="512" height="512" fill="#12161F"/>
+  <g transform="translate(51.2 56) scale(0.8)"><g fill="none" stroke="#F5B942" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M150 160l166-52a24 24 0 0 1 30 16l11 36"/><rect x="112" y="160" width="288" height="224" rx="48"/><path d="M400 232h-60a40 40 0 0 0 0 80h60"/></g><circle cx="342" cy="272" r="15" fill="#F5B942"/></g>
+</svg>
